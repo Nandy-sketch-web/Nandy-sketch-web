@@ -1,0 +1,381 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>AI Quiz Generator - Quiz</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 25px;
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: #333;
+        }
+
+        .container {
+            max-width: 850px;
+            margin: 25px auto;
+            padding: 30px;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        }
+
+        h1 {
+            text-align: center;
+            color: #5b45b5;
+        }
+
+        .topic {
+            text-align: center;
+            color: #666;
+            margin-bottom: 25px;
+        }
+
+        .timer-box {
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        #timer {
+            display: inline-block;
+            padding: 15px 35px;
+            border-radius: 10px;
+            background: #e8eaff;
+            color: #5141a5;
+            font-size: 30px;
+            font-weight: bold;
+        }
+
+        #timer.warning {
+            background: #ffe2e2;
+            color: #d62828;
+        }
+
+        .question {
+            padding: 20px;
+            margin: 20px 0;
+            background: #f8f8ff;
+            border-radius: 10px;
+            border-left: 5px solid #7460d2;
+        }
+
+        .question h3 {
+            margin-top: 0;
+        }
+
+        .option {
+            display: block;
+            padding: 10px;
+            margin: 8px 0;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 7px;
+            cursor: pointer;
+        }
+
+        .option:hover {
+            background: #efedff;
+        }
+
+        .option input {
+            margin-right: 10px;
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 8px;
+            background: #6554c0;
+            color: white;
+            font-size: 17px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #4d3b9d;
+        }
+
+        button:disabled {
+            background: #999;
+            cursor: not-allowed;
+        }
+
+        .start-section {
+            text-align: center;
+            padding: 30px 10px;
+        }
+
+        .start-section p {
+            line-height: 1.7;
+            color: #666;
+        }
+
+        .home-link {
+            display: block;
+            text-align: center;
+            margin-top: 20px;
+            color: #6554c0;
+            text-decoration: none;
+        }
+
+        @media(max-width: 600px) {
+            .container {
+                padding: 18px;
+            }
+
+            body {
+                padding: 10px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>AI Generated Quiz</h1>
+
+    <div class="topic">
+        <strong>Topic:</strong> {{ attempt["topic"] }}
+        <br>
+        <strong>Difficulty:</strong> {{ attempt["difficulty"] }}
+    </div>
+
+
+    {% if attempt["status"] == "ready" %}
+
+        <div class="start-section">
+
+            <h2>Ready to Start?</h2>
+
+            <p>
+                Your quiz contains {{ questions|length }} questions.
+                <br>
+                You will have 30 minutes to complete the quiz.
+                <br>
+                The timer begins only after you click Start Quiz.
+            </p>
+
+            <form
+                method="POST"
+                action="{{ url_for('start_quiz', attempt_id=attempt['id']) }}"
+            >
+
+                <button type="submit" id="startButton">
+                    Start Quiz
+                </button>
+
+            </form>
+
+        </div>
+
+    {% elif attempt["status"] == "started" %}
+
+        <div class="timer-box">
+
+            <h3>Time Remaining</h3>
+
+            <div
+                id="timer"
+                data-remaining="{{ remaining_seconds }}"
+            >
+                30:00
+            </div>
+
+        </div>
+
+
+        <form
+            id="quizForm"
+            method="POST"
+            action="{{ url_for('submit_quiz', attempt_id=attempt['id']) }}"
+        >
+
+            {% for question in questions %}
+
+                {% set question_index = loop.index0 %}
+
+                <div class="question">
+
+                    <h3>
+                        {{ loop.index }}. {{ question["question"] }}
+                    </h3>
+
+                    {% for letter, option in question["options"].items() %}
+
+                        <label class="option">
+
+                            <input
+                                type="radio"
+                                name="question_{{ question_index }}"
+                                value="{{ letter }}"
+                            >
+
+                            <strong>{{ letter }}.</strong>
+                            {{ option }}
+
+                        </label>
+
+                    {% endfor %}
+
+                </div>
+
+            {% endfor %}
+
+
+            <button
+                type="submit"
+                id="submitButton"
+            >
+                Submit Quiz
+            </button>
+
+        </form>
+
+
+        <script>
+
+            const timerElement =
+                document.getElementById("timer");
+
+            const quizForm =
+                document.getElementById("quizForm");
+
+            const submitButton =
+                document.getElementById("submitButton");
+
+
+            let timeLeft = Number(
+                timerElement.dataset.remaining
+            );
+
+            let submitted = false;
+
+            let countdown = null;
+
+
+            function updateTimer() {
+
+                const safeTime = Math.max(0, timeLeft);
+
+                const minutes = Math.floor(
+                    safeTime / 60
+                );
+
+                const seconds = safeTime % 60;
+
+
+                timerElement.textContent =
+                    String(minutes).padStart(2, "0") +
+                    ":" +
+                    String(seconds).padStart(2, "0");
+
+
+                if (safeTime <= 300) {
+
+                    timerElement.classList.add("warning");
+
+                }
+
+
+                if (safeTime <= 0) {
+
+                    if (!submitted) {
+
+                        submitted = true;
+
+                        if (countdown !== null) {
+                            clearInterval(countdown);
+                        }
+
+                        submitButton.disabled = true;
+
+                        alert(
+                            "Time is up! Submitting your quiz."
+                        );
+
+                        quizForm.submit();
+
+                    }
+
+                    return;
+
+                }
+
+                timeLeft = safeTime - 1;
+
+            }
+
+
+            // Display the timer immediately.
+
+            updateTimer();
+
+
+            // Start countdown.
+
+            if (timeLeft > 0 && !submitted) {
+
+                countdown = setInterval(
+                    updateTimer,
+                    1000
+                );
+
+            }
+
+
+            // Handle manual submission.
+
+            quizForm.addEventListener(
+                "submit",
+                function(event) {
+
+                    if (submitted) {
+
+                        event.preventDefault();
+
+                        return;
+
+                    }
+
+                    submitted = true;
+
+                    if (countdown !== null) {
+
+                        clearInterval(countdown);
+
+                    }
+
+                    submitButton.disabled = true;
+
+                    submitButton.textContent =
+                        "Submitting...";
+
+                }
+            );
+
+        </script>
+
+    {% endif %}
+
+
+    <a href="{{ url_for('home') }}" class="home-link">
+        Back to Home
+    </a>
+
+</div>
+
+</body>
+</html>

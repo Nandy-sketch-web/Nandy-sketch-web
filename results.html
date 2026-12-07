@@ -1,0 +1,189 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz Results | AI Quiz Generator</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f4f6;
+            margin: 0;
+            padding: 30px 15px;
+            color: #1f2937;
+        }
+
+        .container {
+            max-width: 850px;
+            margin: auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 25px;
+        }
+
+        h1 {
+            color: #4f46e5;
+        }
+
+        .score-card {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.07);
+            margin-bottom: 25px;
+        }
+
+        .score {
+            font-size: 45px;
+            font-weight: bold;
+            color: #4f46e5;
+        }
+
+        .percentage {
+            font-size: 22px;
+            color: #16a34a;
+            font-weight: bold;
+        }
+
+        .review-card {
+            background: white;
+            padding: 22px;
+            border-radius: 12px;
+            margin-bottom: 18px;
+        }
+
+        .correct {
+            color: #15803d;
+            font-weight: bold;
+        }
+
+        .wrong {
+            color: #dc2626;
+            font-weight: bold;
+        }
+
+        .explanation {
+            background: #f9fafb;
+            padding: 12px;
+            border-radius: 8px;
+            line-height: 1.6;
+        }
+
+        .buttons {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-top: 25px;
+        }
+
+        a {
+            display: inline-block;
+            text-decoration: none;
+            padding: 13px 22px;
+            border-radius: 8px;
+            background: #4f46e5;
+            color: white;
+            font-weight: bold;
+        }
+
+        a:hover {
+            background: #3730a3;
+        }
+
+        .secondary {
+            background: #374151;
+        }
+
+        .secondary:hover {
+            background: #111827;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="header">
+        <h1>Quiz Completed!</h1>
+        <p>Here is your performance summary.</p>
+    </div>
+
+    <div class="score-card">
+
+        <h2>Your Score</h2>
+
+        <div class="score">
+            {{ score }} / {{ total_questions }}
+        </div>
+
+        <p class="percentage">
+            {{ percentage }}%
+        </p>
+
+        <p>Keep learning and improving!</p>
+
+    </div>
+
+    <h2>Answer Review</h2>
+
+    {% for item in review %}
+
+        <div class="review-card">
+
+            <h3>
+                Question {{ loop.index }}:
+                {{ item["question"] }}
+            </h3>
+
+            {% if item["is_correct"] %}
+                <p class="correct">Correct Answer!</p>
+            {% else %}
+                <p class="wrong">Incorrect Answer</p>
+            {% endif %}
+
+            <p>
+                Your Answer:
+                {{ item["user_answer"] or "Not answered" }}
+            </p>
+
+            <p>
+                Correct Answer:
+                {{ item["correct_answer"] }}
+            </p>
+
+            <div class="explanation">
+                <strong>Explanation:</strong>
+                {{ item["explanation"] }}
+            </div>
+
+        </div>
+
+    {% endfor %}
+
+    <div class="buttons">
+
+        <a href="{{ url_for('home') }}">
+            Take Another Quiz
+        </a>
+
+        <a href="{{ url_for('history') }}" class="secondary">
+            Quiz History
+        </a>
+
+    </div>
+
+</div>
+
+</body>
+</html>

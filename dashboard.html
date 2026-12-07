@@ -1,0 +1,448 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Dashboard | AI Quiz Generator</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 25px;
+            font-family: Arial, sans-serif;
+            background: #f4f5ff;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: auto;
+        }
+
+        .navbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 35px;
+        }
+
+        .brand {
+            color: #5145cd;
+            font-size: 23px;
+            font-weight: bold;
+        }
+
+        .nav-links {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 18px;
+        }
+
+        .nav-links a {
+            color: #5145cd;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .logout-button {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 7px;
+            background: #e74c3c;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .welcome {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            padding: 35px;
+            border-radius: 15px;
+            margin-bottom: 30px;
+        }
+
+        .welcome h1 {
+            margin-top: 0;
+            font-size: 30px;
+        }
+
+        .welcome p {
+            line-height: 1.6;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 18px;
+            margin-bottom: 35px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 25px 15px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+        }
+
+        .stat-card h2 {
+            color: #6554c0;
+            font-size: 32px;
+            margin: 5px 0;
+        }
+
+        .stat-card p {
+            color: #777;
+            font-size: 14px;
+        }
+
+        .actions {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-bottom: 35px;
+        }
+
+        .action-button {
+            display: inline-block;
+            padding: 14px 22px;
+            background: #6554c0;
+            color: white;
+            text-decoration: none;
+            border-radius: 8px;
+            font-weight: bold;
+        }
+
+        .action-button:hover {
+            background: #4d3b9d;
+        }
+
+        .history-section {
+            background: white;
+            padding: 25px;
+            border-radius: 13px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+        }
+
+        .history-section h2 {
+            color: #5145cd;
+            margin-top: 0;
+        }
+
+        .history-item {
+            padding: 17px;
+            margin: 15px 0;
+            background: #f8f8ff;
+            border-left: 4px solid #7460d2;
+            border-radius: 8px;
+        }
+
+        .history-item h3 {
+            margin-top: 0;
+            color: #5145cd;
+        }
+
+        .history-item p {
+            color: #666;
+            line-height: 1.6;
+        }
+
+        .status {
+            font-weight: bold;
+        }
+
+        .completed {
+            color: #16803d;
+        }
+
+        .pending {
+            color: #b7791f;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 25px;
+            color: #777;
+        }
+
+        .message {
+            padding: 12px;
+            background: #e5f7e9;
+            color: #18753a;
+            border-radius: 7px;
+            margin-bottom: 20px;
+        }
+
+        .footer {
+            text-align: center;
+            color: #999;
+            margin-top: 30px;
+            font-size: 13px;
+        }
+
+        @media(max-width: 800px) {
+            .stats {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media(max-width: 500px) {
+            body {
+                padding: 15px;
+            }
+
+            .stats {
+                grid-template-columns: 1fr;
+            }
+
+            .welcome {
+                padding: 25px;
+            }
+
+            .welcome h1 {
+                font-size: 25px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <!-- Navigation -->
+
+    <div class="navbar">
+
+        <div class="brand">
+            AI Quiz Generator
+        </div>
+
+        <div class="nav-links">
+
+            <a href="{{ url_for('home') }}">
+                Dashboard
+            </a>
+
+            <a href="{{ url_for('create_quiz') }}">
+                Create Quiz
+            </a>
+
+            <a href="{{ url_for('history') }}">
+                Quiz History
+            </a>
+
+            <form
+                method="POST"
+                action="{{ url_for('logout') }}"
+            >
+                <button class="logout-button" type="submit">
+                    Logout
+                </button>
+            </form>
+
+        </div>
+
+    </div>
+
+
+    <!-- Flash Messages -->
+
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            {% for message in messages %}
+                <div class="message">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+
+    <!-- Welcome Section -->
+
+    <div class="welcome">
+
+        <h1>
+            Welcome, {{ user_name }}!
+        </h1>
+
+        <p>
+            Ready to improve your knowledge today?
+            Generate an AI-powered quiz and track your learning progress.
+        </p>
+
+    </div>
+
+
+    <!-- Statistics -->
+
+    <div class="stats">
+
+        <div class="stat-card">
+
+            <h2>{{ total_attempts }}</h2>
+
+            <p>Total Quizzes Generated</p>
+
+        </div>
+
+        <div class="stat-card">
+
+            <h2>{{ completed_attempts }}</h2>
+
+            <p>Completed Quizzes</p>
+
+        </div>
+
+        <div class="stat-card">
+
+            <h2>{{ total_questions }}</h2>
+
+            <p>Questions Answered</p>
+
+        </div>
+
+        <div class="stat-card">
+
+            <h2>{{ average_percentage }}%</h2>
+
+            <p>Average Accuracy</p>
+
+        </div>
+
+    </div>
+
+
+    <!-- Quick Actions -->
+
+    <div class="actions">
+
+        <a
+            href="{{ url_for('create_quiz') }}"
+            class="action-button"
+        >
+            + Generate New Quiz
+        </a>
+
+        <a
+            href="{{ url_for('history') }}"
+            class="action-button"
+        >
+            View All Quiz History
+        </a>
+
+    </div>
+
+
+    <!-- Recent Quiz History -->
+
+    <div class="history-section">
+
+        <h2>Recent Quiz Activity</h2>
+
+        {% if recent_attempts %}
+
+            {% for attempt in recent_attempts %}
+
+                <div class="history-item">
+
+                    <h3>
+                        {{ attempt["topic"] }}
+                    </h3>
+
+                    <p>
+                        <strong>Difficulty:</strong>
+                        {{ attempt["difficulty"] }}
+                        <br>
+
+                        <strong>Questions:</strong>
+                        {{ attempt["total_questions"] }}
+                        <br>
+
+                        <strong>Date:</strong>
+                        {{ attempt["created_at"] }}
+                        <br>
+
+                        {% if attempt["status"] == "submitted" %}
+
+                            <span class="status completed">
+                                Completed
+                            </span>
+
+                            | Score:
+                            {{ attempt["score"] }}/{{ attempt["total_questions"] }}
+
+                            <br>
+
+                            <a href="{{ url_for('results', attempt_id=attempt['id']) }}">
+                                View Results
+                            </a>
+
+                        {% elif attempt["status"] == "started" %}
+
+                            <span class="status pending">
+                                In Progress
+                            </span>
+
+                            <br>
+
+                            <a href="{{ url_for('quiz', attempt_id=attempt['id']) }}">
+                                Continue Quiz
+                            </a>
+
+                        {% else %}
+
+                            <span class="status pending">
+                                Not Started
+                            </span>
+
+                            <br>
+
+                            <a href="{{ url_for('quiz', attempt_id=attempt['id']) }}">
+                                Start Quiz
+                            </a>
+
+                        {% endif %}
+
+                    </p>
+
+                </div>
+
+            {% endfor %}
+
+        {% else %}
+
+            <div class="empty">
+
+                <h3>No quizzes yet!</h3>
+
+                <p>
+                    Generate your first AI quiz to see your activity here.
+                </p>
+
+            </div>
+
+        {% endif %}
+
+    </div>
+
+
+    <div class="footer">
+        Powered by Gemini AI
+    </div>
+
+</div>
+
+</body>
+</html>
