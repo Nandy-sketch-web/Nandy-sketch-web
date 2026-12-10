@@ -1,0 +1,259 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Quiz History - AI Quiz Generator</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 25px;
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: #333;
+        }
+
+        .container {
+            max-width: 950px;
+            margin: 25px auto;
+            padding: 30px;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        }
+
+        h1 {
+            text-align: center;
+            color: #5b45b5;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #777;
+            margin-bottom: 30px;
+        }
+
+        .history-card {
+            padding: 20px;
+            margin-bottom: 18px;
+            background: #f8f8ff;
+            border-left: 5px solid #7460d2;
+            border-radius: 10px;
+        }
+
+        .history-card h3 {
+            color: #5141a5;
+            margin-top: 0;
+        }
+
+        .details {
+            color: #555;
+            line-height: 1.8;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 7px 12px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: bold;
+            margin-top: 8px;
+        }
+
+        .completed {
+            background: #d8f5df;
+            color: #18753a;
+        }
+
+        .in-progress {
+            background: #fff0c2;
+            color: #946200;
+        }
+
+        .not-started {
+            background: #e5e7eb;
+            color: #555;
+        }
+
+        .view-button {
+            display: inline-block;
+            padding: 10px 18px;
+            margin-top: 12px;
+            background: #6554c0;
+            color: white;
+            text-decoration: none;
+            border-radius: 7px;
+        }
+
+        .view-button:hover {
+            background: #4d3b9d;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 45px 15px;
+        }
+
+        .empty h2 {
+            color: #6554c0;
+        }
+
+        .home-button {
+            display: inline-block;
+            margin-top: 20px;
+            padding: 12px 22px;
+            background: #6554c0;
+            color: white;
+            text-decoration: none;
+            border-radius: 8px;
+        }
+
+        .top-link {
+            display: block;
+            text-align: center;
+            margin-top: 25px;
+            color: #6554c0;
+            text-decoration: none;
+        }
+
+        @media(max-width: 600px) {
+            body {
+                padding: 10px;
+            }
+
+            .container {
+                padding: 18px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Quiz History</h1>
+
+    <p class="subtitle">
+        View all your previous quiz attempts and scores.
+    </p>
+
+
+    {% if attempts %}
+
+        {% for attempt in attempts %}
+
+            <div class="history-card">
+
+                <h3>{{ attempt["topic"] }}</h3>
+
+                <div class="details">
+
+                    <strong>Difficulty:</strong>
+                    {{ attempt["difficulty"] }}
+
+                    <br>
+
+                    <strong>Total Questions:</strong>
+                    {{ attempt["total_questions"] }}
+
+                    <br>
+
+                    <strong>Created:</strong>
+                    {{ attempt["created_at"] }}
+
+                    <br>
+
+                    {% if attempt["status"] == "submitted" %}
+
+                        <strong>Score:</strong>
+                        {{ attempt["score"] }}/{{ attempt["total_questions"] }}
+
+                        <br>
+
+                        <span class="status completed">
+                            Completed
+                        </span>
+
+                        <br>
+
+                        <a
+                            class="view-button"
+                            href="{{ url_for('results', attempt_id=attempt['id']) }}"
+                        >
+                            View Results
+                        </a>
+
+                    {% elif attempt["status"] == "started" %}
+
+                        <span class="status in-progress">
+                            In Progress
+                        </span>
+
+                        <br>
+
+                        <a
+                            class="view-button"
+                            href="{{ url_for('quiz', attempt_id=attempt['id']) }}"
+                        >
+                            Continue Quiz
+                        </a>
+
+                    {% else %}
+
+                        <span class="status not-started">
+                            Not Started
+                        </span>
+
+                        <br>
+
+                        <a
+                            class="view-button"
+                            href="{{ url_for('quiz', attempt_id=attempt['id']) }}"
+                        >
+                            Start Quiz
+                        </a>
+
+                    {% endif %}
+
+                </div>
+
+            </div>
+
+        {% endfor %}
+
+    {% else %}
+
+        <div class="empty">
+
+            <h2>No Quiz History Yet!</h2>
+
+            <p>
+                Your generated quizzes will appear here.
+            </p>
+
+            <a href="{{ url_for('home') }}" class="home-button">
+                Generate Your First Quiz
+            </a>
+
+        </div>
+
+    {% endif %}
+
+
+    <a href="{{ url_for('home') }}" class="top-link">
+        Back to Home
+    </a>
+
+</div>
+
+</body>
+</html>

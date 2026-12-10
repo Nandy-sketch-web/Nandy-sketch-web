@@ -1,0 +1,237 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>AI Quiz Generator</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 25px;
+        }
+
+        .container {
+            background: white;
+            width: 100%;
+            max-width: 600px;
+            padding: 40px;
+            border-radius: 18px;
+            box-shadow: 0 10px 35px rgba(0, 0, 0, 0.2);
+        }
+
+        .heading {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .heading h1 {
+            color: #333;
+            font-size: 30px;
+            margin-bottom: 12px;
+        }
+
+        .heading p {
+            color: #777;
+            font-size: 15px;
+            line-height: 1.5;
+        }
+
+        .form-group {
+            margin-bottom: 22px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 9px;
+            color: #333;
+            font-weight: bold;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 13px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 15px;
+            outline: none;
+            background: white;
+        }
+
+        input:focus, select:focus {
+            border-color: #667eea;
+        }
+
+        .generate-button {
+            width: 100%;
+            padding: 15px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 17px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        .generate-button:hover {
+            background: #5145cd;
+            transform: translateY(-2px);
+        }
+
+        .history-section {
+            text-align: center;
+            margin-top: 25px;
+            padding-top: 22px;
+            border-top: 1px solid #eee;
+        }
+
+        .history-link {
+            display: inline-block;
+            color: #667eea;
+            font-weight: bold;
+            text-decoration: none;
+            font-size: 15px;
+        }
+
+        .history-link:hover {
+            color: #5145cd;
+            text-decoration: underline;
+        }
+
+        .message {
+            background: #fff0f0;
+            color: #c0392b;
+            padding: 12px;
+            border-radius: 7px;
+            margin-bottom: 18px;
+            text-align: center;
+            font-size: 14px;
+        }
+
+        .footer {
+            text-align: center;
+            margin-top: 25px;
+            color: #999;
+            font-size: 12px;
+        }
+
+        @media (max-width: 500px) {
+            .container {
+                padding: 25px;
+            }
+
+            .heading h1 {
+                font-size: 25px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <div class="heading">
+            <h1>AI Quiz Generator</h1>
+            <p>
+                Generate intelligent quizzes using Gemini AI.
+                Test your knowledge and improve your learning!
+            </p>
+        </div>
+
+        <!-- Flash Messages -->
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="message">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <!-- Quiz Generation Form -->
+        <form action="{{ url_for('generate') }}" method="POST">
+
+            <div class="form-group">
+                <label for="topic">Enter Quiz Topic</label>
+
+                <input
+                    type="text"
+                    id="topic"
+                    name="topic"
+                    placeholder="Example: Artificial Intelligence"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="num_questions">
+                    Number of Questions
+                </label>
+
+                <select
+                    id="num_questions"
+                    name="num_questions"
+                    required
+                >
+                    <option value="5">5 Questions</option>
+                    <option value="10">10 Questions</option>
+                    <option value="15">15 Questions</option>
+                    <option value="20">20 Questions</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="difficulty">Select Difficulty</label>
+
+                <select
+                    id="difficulty"
+                    name="difficulty"
+                    required
+                >
+                    <option value="Easy">Easy</option>
+                    <option value="Medium" selected>Medium</option>
+                    <option value="Hard">Hard</option>
+                </select>
+            </div>
+
+            <button type="submit" class="generate-button">
+                Generate AI Quiz
+            </button>
+
+        </form>
+
+        <!-- Quiz History Link -->
+        <div class="history-section">
+            <a
+                href="{{ url_for('history') }}"
+                class="history-link"
+            >
+                View Quiz History
+            </a>
+        </div>
+
+        <div class="footer">
+            Powered by Gemini AI
+        </div>
+
+    </div>
+
+</body>
+</html>
