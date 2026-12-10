@@ -1,0 +1,22 @@
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environment
+venv/
+.env/
+
+# Environment variables and secrets
+.env
+.streamlit/secrets.toml
+
+# Local database containing user accounts
+water_quality.db
+
+# Temporary files
+*.tmp
+*.log
+
+# IDE files
+.vscode/

@@ -1,607 +1,1980 @@
 
+import streamlit as st
+import pandas as pd
+import joblib
 import os
-import json
-import re
-import time
-import sqlite3
-import tomllib
 
-from flask import (
-    Flask,
-    render_template,
-    request,
-    redirect,
-    url_for,
-    session,
-    flash
-)
-from google import genai
+from datetime import datetime
+from io import BytesIO
+from xml.sax.saxutils import escape
 
-
-# --------------------------------------------------
-# FLASK CONFIGURATION
-# --------------------------------------------------
-
-app = Flask(__name__)
-app.secret_key = os.environ.get(
-    "FLASK_SECRET_KEY",
-    "development-secret-change-this"
+from auth import (
+    init_db,
+    register_user,
+    authenticate_user,
+    get_all_users
 )
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATABASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "quiz_history.db")
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import (
+    getSampleStyleSheet,
+    ParagraphStyle
+)
+from reportlab.lib.enums import TA_CENTER
+from reportlab.platypus import (
+    SimpleDocTemplate,
+    Paragraph,
+    Spacer,
+    Table,
+    TableStyle
+)
 
-QUIZ_DURATION = 30 * 60
-MODEL_NAME = "gemini-3.5-flash-lite"
+
+# =====================================================
+# 1. PAGE CONFIGURATION
+# =====================================================
+
+st.set_page_config(
+    page_title="Smart Water Quality System",
+    page_icon="💧",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
 
-# --------------------------------------------------
-# GEMINI API CONFIGURATION
-# --------------------------------------------------
+# =====================================================
+# 2. CUSTOM WATERTECH DESIGN
+# =====================================================
 
-def get_gemini_client():
+st.markdown("""
+<style>
 
-    secrets_path = os.path.join(
-        BASE_DIR,
-        ".streamlit",
-        "secrets.toml"
+/* Application background */
+
+.stApp {
+    background: linear-gradient(
+        135deg,
+        #f0f9ff 0%,
+        #e8f7f8 100%
+    );
+    color: #153449;
+}
+
+/* Main content */
+
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+    max-width: 1450px;
+}
+
+/* Headings */
+
+h1 {
+    color: #075985 !important;
+    font-weight: 800 !important;
+    letter-spacing: -1px;
+}
+
+h2, h3 {
+    color: #087e8b !important;
+    font-weight: 700 !important;
+}
+
+/* Sidebar */
+
+[data-testid="stSidebar"] {
+    background: linear-gradient(
+        180deg,
+        #063b59 0%,
+        #087e8b 100%
+    );
+}
+
+[data-testid="stSidebar"] * {
+    color: white !important;
+}
+
+[data-testid="stSidebar"] button {
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 12px;
+    padding: 10px;
+    transition: 0.3s;
+}
+
+[data-testid="stSidebar"] button:hover {
+    background: rgba(255,255,255,0.28);
+    border: 1px solid white;
+    transform: translateY(-2px);
+}
+
+/* Buttons */
+
+.stButton > button,
+.stDownloadButton > button {
+    background: linear-gradient(
+        90deg,
+        #087e8b,
+        #06a6a6
+    );
+    color: white !important;
+    border: none;
+    border-radius: 12px;
+    padding: 0.65rem 1.2rem;
+    font-weight: 700;
+    transition: 0.3s;
+}
+
+.stButton > button:hover,
+.stDownloadButton > button:hover {
+    background: linear-gradient(
+        90deg,
+        #056477,
+        #078b9b
+    );
+    color: white !important;
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(8,126,139,0.25);
+}
+
+/* Metric cards */
+
+[data-testid="stMetric"] {
+    background: white;
+    padding: 20px;
+    border-radius: 16px;
+    border: 1px solid #d7eef0;
+    box-shadow: 0 4px 15px rgba(8,126,139,0.08);
+    transition: 0.3s;
+}
+
+[data-testid="stMetric"]:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 7px 20px rgba(8,126,139,0.15);
+}
+
+[data-testid="stMetricLabel"] {
+    color: #527184 !important;
+    font-weight: 600;
+}
+
+[data-testid="stMetricValue"] {
+    color: #075985 !important;
+    font-weight: 800;
+}
+
+/* Input fields */
+
+.stTextInput input,
+.stNumberInput input,
+.stDateInput input {
+    border-radius: 10px !important;
+}
+
+/* Tabs */
+
+.stTabs [data-baseweb="tab-list"] {
+    gap: 12px;
+    border-bottom: 2px solid #cde9ec;
+}
+
+.stTabs [data-baseweb="tab"] {
+    background: white;
+    border-radius: 10px 10px 0 0;
+    padding: 10px 20px;
+    color: #075985;
+    font-weight: 600;
+}
+
+/* Tables */
+
+[data-testid="stDataFrame"] {
+    border: 1px solid #d7eef0;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+/* Alerts */
+
+[data-testid="stAlert"] {
+    border-radius: 12px;
+    border-left-width: 5px;
+}
+
+/* Expanders */
+
+[data-testid="stExpander"] {
+    background: white;
+    border: 1px solid #d7eef0;
+    border-radius: 12px;
+}
+
+/* Divider */
+
+hr {
+    border-color: #c9e5e8 !important;
+}
+
+/* Progress bar */
+
+.stProgress > div > div > div {
+    background: linear-gradient(
+        90deg,
+        #087e8b,
+        #22c5b5
+    );
+}
+
+/* Custom banner */
+
+.water-banner {
+    background: linear-gradient(
+        110deg,
+        #063b59,
+        #087e8b,
+        #22a6a1
+    );
+    padding: 28px;
+    border-radius: 18px;
+    color: white;
+    margin-bottom: 22px;
+    box-shadow: 0 8px 22px rgba(6,59,89,0.15);
+}
+
+.water-banner h1 {
+    color: white !important;
+    margin-bottom: 5px;
+}
+
+.water-banner p {
+    color: #e0f7fa;
+    font-size: 16px;
+    margin-bottom: 0;
+}
+
+/* Section cards */
+
+.section-card {
+    background: white;
+    padding: 20px;
+    border-radius: 15px;
+    border: 1px solid #d7eef0;
+    box-shadow: 0 4px 15px rgba(8,126,139,0.06);
+    margin-bottom: 15px;
+}
+
+/* Footer */
+
+.water-footer {
+    text-align: center;
+    padding: 18px;
+    color: #527184;
+    font-size: 13px;
+    border-top: 1px solid #cde9ec;
+    margin-top: 30px;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+
+# =====================================================
+# 3. DATABASE INITIALIZATION
+# =====================================================
+
+init_db()
+
+
+# =====================================================
+# 4. SESSION STATE INITIALIZATION
+# =====================================================
+
+defaults = {
+    "logged_in": False,
+    "user": None,
+    "page": "Prediction",
+    "prediction_history": [],
+    "latest_prediction": None,
+    "contamination_alert_history": []
+}
+
+for key, value in defaults.items():
+
+    if key not in st.session_state:
+        st.session_state[key] = value
+
+
+# =====================================================
+# 5. CUSTOM PAGE BANNER
+# =====================================================
+
+def show_banner(title, subtitle):
+
+    st.markdown(
+        f"""
+        <div class="water-banner">
+            <h1>{title}</h1>
+            <p>{subtitle}</p>
+        </div>
+        """,
+        unsafe_allow_html=True
     )
 
-    if not os.path.exists(secrets_path):
-        raise FileNotFoundError(
-            "Gemini API key file was not found."
+
+# =====================================================
+# 6. LOGIN AND REGISTRATION
+# =====================================================
+
+def authentication_page():
+
+    show_banner(
+        "💧 Smart Water Quality System",
+        "Intelligent water analysis, contamination detection "
+        "and quality monitoring."
+    )
+
+    st.markdown(
+        """
+        <div class="section-card">
+            <h3>Welcome!</h3>
+            <p>
+            Login to your account or register to access
+            the Smart Water Quality Prediction System.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+    login_tab, register_tab = st.tabs(
+        ["🔐 Login", "📝 Register"]
+    )
+
+    with login_tab:
+
+        st.subheader("User Login")
+
+        username = st.text_input(
+            "Username",
+            key="login_username",
+            placeholder="Enter your username"
         )
 
-    with open(secrets_path, "rb") as file:
-        secrets = tomllib.load(file)
-
-    api_key = secrets.get("GEMINI_API_KEY")
-
-    if not api_key:
-        raise ValueError("GEMINI_API_KEY is missing.")
-
-    return genai.Client(api_key=api_key)
-
-
-# --------------------------------------------------
-# DATABASE CONNECTION
-# --------------------------------------------------
-
-def get_db_connection():
-
-    connection = sqlite3.connect(DATABASE)
-    connection.row_factory = sqlite3.Row
-
-    return connection
-
-
-# --------------------------------------------------
-# DATABASE INITIALIZATION
-# --------------------------------------------------
-
-def init_db():
-
-    connection = get_db_connection()
-
-    connection.execute("""
-        CREATE TABLE IF NOT EXISTS attempts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            topic TEXT NOT NULL,
-            difficulty TEXT NOT NULL,
-            questions TEXT NOT NULL,
-            answers TEXT,
-            score INTEGER DEFAULT 0,
-            total_questions INTEGER NOT NULL,
-            status TEXT DEFAULT 'ready',
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-            started_at INTEGER,
-            deadline INTEGER
+        password = st.text_input(
+            "Password",
+            type="password",
+            key="login_password",
+            placeholder="Enter your password"
         )
-    """)
 
-    connection.commit()
-    connection.close()
+        if st.button(
+            "Login to Dashboard",
+            type="primary",
+            use_container_width=True
+        ):
+
+            user = authenticate_user(
+                username.strip(),
+                password
+            )
+
+            if user:
+
+                st.session_state.logged_in = True
+                st.session_state.user = user
+                st.session_state.page = "Prediction"
+
+                st.success("Login successful!")
+
+                st.rerun()
+
+            else:
+
+                st.error("Invalid username or password.")
+
+    with register_tab:
+
+        st.subheader("Create New Account")
+
+        new_username = st.text_input(
+            "Choose Username",
+            key="register_username",
+            placeholder="Create a username"
+        )
+
+        new_email = st.text_input(
+            "Email Address",
+            key="register_email",
+            placeholder="Enter your email"
+        )
+
+        new_password = st.text_input(
+            "Create Password",
+            type="password",
+            key="register_password",
+            placeholder="Minimum 8 characters"
+        )
+
+        confirm_password = st.text_input(
+            "Confirm Password",
+            type="password",
+            key="confirm_password",
+            placeholder="Re-enter your password"
+        )
+
+        if st.button(
+            "Create Account",
+            use_container_width=True
+        ):
+
+            if not all([
+                new_username.strip(),
+                new_email.strip(),
+                new_password,
+                confirm_password
+            ]):
+
+                st.warning("Please fill in all fields.")
+
+            elif new_password != confirm_password:
+
+                st.error("Passwords do not match.")
+
+            elif len(new_password) < 8:
+
+                st.error(
+                    "Password must contain at least 8 characters."
+                )
+
+            elif "@" not in new_email or "." not in new_email:
+
+                st.error("Enter a valid email address.")
+
+            else:
+
+                success, message = register_user(
+                    new_username.strip(),
+                    new_email.strip(),
+                    new_password
+                )
+
+                if success:
+
+                    st.success(message)
+                    st.info("You can now log in.")
+
+                else:
+
+                    st.error(message)
 
 
-# --------------------------------------------------
-# GEMINI QUIZ GENERATION
-# --------------------------------------------------
+# =====================================================
+# 7. CHECK LOGIN
+# =====================================================
 
-def generate_questions(topic, num_questions, difficulty):
+if not st.session_state.logged_in:
 
-    client = get_gemini_client()
+    authentication_page()
 
-    prompt = f"""
-    Create {num_questions} multiple-choice quiz questions.
+    st.stop()
 
-    Topic: {topic}
-    Difficulty: {difficulty}
 
-    Requirements:
-    1. Every question must have exactly four options.
-    2. Options must be labelled A, B, C and D.
-    3. Only one option must be correct.
-    4. Provide a short explanation for every answer.
-    5. Return valid JSON only.
-    6. Do not include Markdown formatting.
+current_user = st.session_state.user
 
-    Use this exact JSON structure:
 
-    {{
-        "questions": [
-            {{
-                "question": "Question text",
-                "options": {{
-                    "A": "Option A",
-                    "B": "Option B",
-                    "C": "Option C",
-                    "D": "Option D"
-                }},
-                "answer": "A",
-                "explanation": "Explanation"
-            }}
-        ]
-    }}
+# =====================================================
+# 8. SIDEBAR NAVIGATION
+# =====================================================
 
-    Generate exactly {num_questions} questions.
+st.sidebar.markdown(
     """
+    <div style="text-align:center; padding:15px 5px;">
+        <div style="font-size:45px;">💧</div>
+        <h2 style="color:white !important;">
+            WaterTech
+        </h2>
+        <p style="color:#d8f5f5;">
+            Smart Monitoring System
+        </p>
+    </div>
+    """,
+    unsafe_allow_html=True
+)
 
-    response = client.models.generate_content(
-        model=MODEL_NAME,
-        contents=prompt
-    )
+st.sidebar.divider()
 
-    response_text = response.text.strip()
+st.sidebar.success(
+    f"Welcome, {current_user['username']}!"
+)
 
-    # Remove Markdown code fences if Gemini includes them.
-    response_text = re.sub(
-        r"^```(?:json)?\s*",
-        "",
-        response_text,
-        flags=re.IGNORECASE
-    )
+st.sidebar.write(
+    f"👤 Role: {current_user['role'].title()}"
+)
 
-    response_text = re.sub(
-        r"\s*```$",
-        "",
-        response_text
-    )
+st.sidebar.divider()
 
-    data = json.loads(response_text)
+st.sidebar.caption("MAIN MENU")
 
-    questions = data.get("questions", [])
+if st.sidebar.button(
+    "🔍 Prediction Screen",
+    use_container_width=True
+):
 
-    if len(questions) != num_questions:
-        raise ValueError(
-            f"Gemini generated {len(questions)} questions instead of {num_questions}."
+    st.session_state.page = "Prediction"
+    st.rerun()
+
+
+if st.sidebar.button(
+    "📊 Analytics Dashboard",
+    use_container_width=True
+):
+
+    st.session_state.page = "Dashboard"
+    st.rerun()
+
+
+if current_user["role"] == "admin":
+
+    if st.sidebar.button(
+        "👨‍💼 Admin Dashboard",
+        use_container_width=True
+    ):
+
+        st.session_state.page = "Admin Dashboard"
+        st.rerun()
+
+
+st.sidebar.divider()
+
+if st.sidebar.button(
+    "🚪 Logout",
+    use_container_width=True
+):
+
+    st.session_state.logged_in = False
+    st.session_state.user = None
+    st.session_state.page = "Prediction"
+
+    st.rerun()
+
+
+st.sidebar.markdown(
+    """
+    <div style="
+        text-align:center;
+        padding-top:30px;
+        color:#d8f5f5;
+        font-size:12px;">
+        💧 WaterTech Platform<br>
+        Machine Learning System
+    </div>
+    """,
+    unsafe_allow_html=True
+)
+
+
+# =====================================================
+# 9. LOAD MACHINE LEARNING MODEL
+# =====================================================
+
+@st.cache_resource
+def load_model():
+
+    model_path = "models/contamination_model.pkl"
+
+    if not os.path.exists(model_path):
+
+        raise FileNotFoundError(
+            "Model file not found in the models folder."
         )
 
-    cleaned_questions = []
+    return joblib.load(model_path)
 
-    for question in questions:
 
-        options = question.get("options", {})
+try:
 
-        if isinstance(options, list):
-            if len(options) != 4:
-                raise ValueError("A question must have exactly four options.")
+    package = load_model()
 
-            options = {
-                "A": options[0],
-                "B": options[1],
-                "C": options[2],
-                "D": options[3]
+    model = package["model"]
+    imputer = package["imputer"]
+    scaler = package["scaler"]
+    threshold = package["threshold"]
+
+except Exception as e:
+
+    st.error(f"Error loading model: {e}")
+    st.stop()
+
+
+# =====================================================
+# 10. CONTAMINATION ALERT FUNCTION
+# =====================================================
+
+def generate_contamination_alert(
+    predicted_class,
+    unsafe_probability
+):
+
+    if predicted_class == 1:
+
+        return (
+            "No Alert",
+            "No contamination alert was triggered by the model. "
+            "This prediction does not certify that the water is safe."
+        )
+
+    if unsafe_probability >= 0.80:
+
+        return (
+            "Critical",
+            "Avoid using this sample for drinking until its quality "
+            "has been verified. Arrange laboratory testing."
+        )
+
+    elif unsafe_probability >= 0.60:
+
+        return (
+            "High",
+            "Do not rely on this sample as drinking water until "
+            "laboratory testing has been completed."
+        )
+
+    else:
+
+        return (
+            "Moderate",
+            "The model has flagged this sample as potentially "
+            "non-potable. Arrange laboratory testing."
+        )
+
+
+# =====================================================
+# 11. WATER QUALITY INDEX CALCULATOR
+# =====================================================
+
+def calculate_wqi(parameters):
+
+    reference_values = {
+        "pH": 1.5,
+        "Hardness": 200,
+        "Solids": 500,
+        "Chloramines": 4,
+        "Sulfate": 200,
+        "Conductivity": 1500,
+        "Organic Carbon": 5,
+        "Trihalomethanes": 80,
+        "Turbidity": 5
+    }
+
+    quality_scores = {}
+    weights = {}
+
+    for parameter, reference_value in reference_values.items():
+
+        measured_value = float(parameters[parameter])
+
+        if parameter == "pH":
+
+            quality_score = (
+                abs(measured_value - 7.0) / reference_value
+            ) * 100
+
+        else:
+
+            quality_score = (
+                measured_value / reference_value
+            ) * 100
+
+        weights[parameter] = 1 / reference_value
+
+        quality_scores[parameter] = quality_score
+
+    numerator = sum(
+        quality_scores[key] * weights[key]
+        for key in reference_values
+    )
+
+    denominator = sum(weights.values())
+
+    wqi = numerator / denominator
+
+    if wqi <= 25:
+        category = "Excellent"
+
+    elif wqi <= 50:
+        category = "Good"
+
+    elif wqi <= 75:
+        category = "Poor"
+
+    elif wqi <= 100:
+        category = "Very Poor"
+
+    else:
+        category = "Unsuitable"
+
+    return round(wqi, 2), category
+
+
+# =====================================================
+# 12. PDF REPORT GENERATOR
+# =====================================================
+
+def generate_pdf_report(prediction):
+
+    buffer = BytesIO()
+
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=40,
+        leftMargin=40,
+        topMargin=40,
+        bottomMargin=40
+    )
+
+    styles = getSampleStyleSheet()
+
+    title_style = ParagraphStyle(
+        "ReportTitle",
+        parent=styles["Title"],
+        alignment=TA_CENTER,
+        textColor=colors.HexColor("#087E8B"),
+        fontSize=18
+    )
+
+    story = []
+
+    story.append(
+        Paragraph(
+            "SMART WATER QUALITY PREDICTION SYSTEM",
+            title_style
+        )
+    )
+
+    story.append(Spacer(1, 15))
+
+    story.append(
+        Paragraph(
+            f"<b>Report Date:</b> "
+            f"{escape(str(prediction['Date and Time']))}",
+            styles["Normal"]
+        )
+    )
+
+    story.append(Spacer(1, 15))
+
+    rows = [
+        ["Detail", "Value"],
+        ["Water Source", prediction["Water Source"]],
+        ["Location", prediction["Location"]],
+        ["pH", prediction["pH"]],
+        ["Hardness", prediction["Hardness"]],
+        ["Solids", prediction["Solids"]],
+        ["Chloramines", prediction["Chloramines"]],
+        ["Sulfate", prediction["Sulfate"]],
+        ["Conductivity", prediction["Conductivity"]],
+        ["Organic Carbon", prediction["Organic Carbon"]],
+        ["Trihalomethanes", prediction["Trihalomethanes"]],
+        ["Turbidity", prediction["Turbidity"]],
+        ["Prediction", prediction["Result"]],
+        [
+            "Class 0 Probability",
+            f"{prediction['Class 0 Probability (%)']:.2f}%"
+        ],
+        ["Decision Threshold", prediction["Decision Threshold"]],
+        ["Alert Severity", prediction["Alert Severity"]],
+        ["WQI Score", prediction["WQI Score"]],
+        ["WQI Category", prediction["WQI Category"]]
+    ]
+
+    # Escape values before adding them to the PDF table.
+
+    safe_rows = [
+        [
+            escape(str(cell))
+            for cell in row
+        ]
+        for row in rows
+    ]
+
+    table = Table(
+        safe_rows,
+        colWidths=[220, 260]
+    )
+
+    table.setStyle(
+        TableStyle([
+            (
+                "BACKGROUND",
+                (0, 0),
+                (-1, 0),
+                colors.HexColor("#087E8B")
+            ),
+            (
+                "TEXTCOLOR",
+                (0, 0),
+                (-1, 0),
+                colors.white
+            ),
+            (
+                "FONTNAME",
+                (0, 0),
+                (-1, 0),
+                "Helvetica-Bold"
+            ),
+            (
+                "GRID",
+                (0, 0),
+                (-1, -1),
+                0.5,
+                colors.grey
+            ),
+            (
+                "ROWBACKGROUNDS",
+                (0, 1),
+                (-1, -1),
+                [
+                    colors.white,
+                    colors.HexColor("#EAF5F5")
+                ]
+            ),
+            (
+                "PADDING",
+                (0, 0),
+                (-1, -1),
+                7
+            ),
+            (
+                "VALIGN",
+                (0, 0),
+                (-1, -1),
+                "TOP"
+            )
+        ])
+    )
+
+    story.append(table)
+
+    story.append(Spacer(1, 18))
+
+    story.append(
+        Paragraph(
+            "<b>Recommended Action:</b>",
+            styles["Heading3"]
+        )
+    )
+
+    story.append(
+        Paragraph(
+            escape(str(prediction["Recommended Action"])),
+            styles["Normal"]
+        )
+    )
+
+    story.append(Spacer(1, 15))
+
+    story.append(
+        Paragraph(
+            "<b>Important Disclaimer:</b> This is a machine learning "
+            "screening prototype. The WQI and alert categories are "
+            "project-defined calculations. This report is not a "
+            "certified laboratory result or official water-safety "
+            "assessment. Laboratory testing is required to confirm "
+            "water quality.",
+            styles["Normal"]
+        )
+    )
+
+    document.build(story)
+
+    buffer.seek(0)
+
+    return buffer.getvalue()
+
+
+# =====================================================
+# 13. PREDICTION SCREEN
+# =====================================================
+
+if st.session_state.page == "Prediction":
+
+    show_banner(
+        "💧 Smart Water Quality Prediction",
+        "Intelligent water analysis, contamination detection "
+        "and water quality monitoring."
+    )
+
+    st.info(
+        "This is an ML-based screening prototype, "
+        "not a laboratory water-safety test."
+    )
+
+    st.subheader("📍 Water Source and Location")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        water_source = st.text_input(
+            "Water Source Name",
+            placeholder="Example: Borewell, River, Lake"
+        )
+
+    with col2:
+
+        location = st.text_input(
+            "Location",
+            placeholder="Example: Coimbatore"
+        )
+
+    st.divider()
+
+    st.subheader("🧪 Water Quality Parameters")
+
+    st.caption(
+        "Enter the nine water quality parameters below."
+    )
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+
+        ph = st.number_input(
+            "pH",
+            0.0,
+            14.0,
+            7.0
+        )
+
+        hardness = st.number_input(
+            "Hardness",
+            0.0,
+            500.0,
+            196.0
+        )
+
+        solids = st.number_input(
+            "Solids",
+            0.0,
+            100000.0,
+            22000.0
+        )
+
+    with col2:
+
+        chloramines = st.number_input(
+            "Chloramines",
+            0.0,
+            20.0,
+            7.0
+        )
+
+        sulfate = st.number_input(
+            "Sulfate",
+            0.0,
+            1000.0,
+            333.0
+        )
+
+        conductivity = st.number_input(
+            "Conductivity",
+            0.0,
+            2000.0,
+            425.0
+        )
+
+    with col3:
+
+        organic_carbon = st.number_input(
+            "Organic Carbon",
+            0.0,
+            50.0,
+            14.0
+        )
+
+        trihalomethanes = st.number_input(
+            "Trihalomethanes",
+            0.0,
+            200.0,
+            66.0
+        )
+
+        turbidity = st.number_input(
+            "Turbidity",
+            0.0,
+            10.0,
+            4.0
+        )
+
+    st.divider()
+
+    if st.button(
+        "🔍 Predict Water Quality",
+        type="primary",
+        use_container_width=True
+    ):
+
+        if not water_source.strip():
+
+            st.error(
+                "Please enter the water source name."
+            )
+
+        elif not location.strip():
+
+            st.error(
+                "Please enter the location."
+            )
+
+        else:
+
+            input_data = pd.DataFrame(
+                [[
+                    ph,
+                    hardness,
+                    solids,
+                    chloramines,
+                    sulfate,
+                    conductivity,
+                    organic_carbon,
+                    trihalomethanes,
+                    turbidity
+                ]],
+                columns=[
+                    "ph",
+                    "Hardness",
+                    "Solids",
+                    "Chloramines",
+                    "Sulfate",
+                    "Conductivity",
+                    "Organic_carbon",
+                    "Trihalomethanes",
+                    "Turbidity"
+                ]
+            )
+
+            input_imputed = imputer.transform(
+                input_data
+            )
+
+            input_scaled = scaler.transform(
+                input_imputed
+            )
+
+            probabilities = model.predict_proba(
+                input_scaled
+            )[0]
+
+            class_0_index = list(
+                model.classes_
+            ).index(0)
+
+            unsafe_probability = probabilities[
+                class_0_index
+            ]
+
+            if unsafe_probability >= threshold:
+
+                predicted_class = 0
+                result = "Not Potable"
+
+            else:
+
+                predicted_class = 1
+                result = "Potable"
+
+            alert_severity, recommended_action = (
+                generate_contamination_alert(
+                    predicted_class,
+                    unsafe_probability
+                )
+            )
+
+            wqi_parameters = {
+                "pH": ph,
+                "Hardness": hardness,
+                "Solids": solids,
+                "Chloramines": chloramines,
+                "Sulfate": sulfate,
+                "Conductivity": conductivity,
+                "Organic Carbon": organic_carbon,
+                "Trihalomethanes": trihalomethanes,
+                "Turbidity": turbidity
             }
 
-        answer = str(question.get("answer", "")).strip().upper()
+            wqi_score, wqi_category = calculate_wqi(
+                wqi_parameters
+            )
 
-        if (
-            not question.get("question")
-            or not isinstance(options, dict)
-            or any(letter not in options for letter in ["A", "B", "C", "D"])
-            or answer not in ["A", "B", "C", "D"]
+            prediction_record = {
+
+                "Prediction Number": (
+                    len(st.session_state.prediction_history) + 1
+                ),
+
+                "Date and Time": datetime.now().strftime(
+                    "%d-%m-%Y %I:%M:%S %p"
+                ),
+
+                "Water Source": water_source.strip(),
+
+                "Location": location.strip(),
+
+                "pH": ph,
+
+                "Hardness": hardness,
+
+                "Solids": solids,
+
+                "Chloramines": chloramines,
+
+                "Sulfate": sulfate,
+
+                "Conductivity": conductivity,
+
+                "Organic Carbon": organic_carbon,
+
+                "Trihalomethanes": trihalomethanes,
+
+                "Turbidity": turbidity,
+
+                "Class 0 Probability (%)": round(
+                    unsafe_probability * 100,
+                    2
+                ),
+
+                "Decision Threshold": float(threshold),
+
+                "Predicted Class": predicted_class,
+
+                "Result": result,
+
+                "Alert Severity": alert_severity,
+
+                "Recommended Action": recommended_action,
+
+                "WQI Score": wqi_score,
+
+                "WQI Category": wqi_category
+            }
+
+            st.session_state.prediction_history.append(
+                prediction_record
+            )
+
+            st.session_state.latest_prediction = (
+                prediction_record
+            )
+
+            if predicted_class == 0:
+
+                st.session_state.contamination_alert_history.append(
+                    prediction_record.copy()
+                )
+
+            st.success(
+                "Prediction completed successfully!"
+            )
+
+            st.rerun()
+
+    # =================================================
+    # LATEST PREDICTION
+    # =================================================
+
+    latest = st.session_state.latest_prediction
+
+    if latest is not None:
+
+        st.divider()
+
+        st.subheader("📊 Latest Prediction Results")
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric(
+            "Prediction Result",
+            latest["Result"]
+        )
+
+        col2.metric(
+            "Class 0 Probability",
+            f"{latest['Class 0 Probability (%)']:.2f}%"
+        )
+
+        col3.metric(
+            "Alert Severity",
+            latest["Alert Severity"]
+        )
+
+        st.progress(
+            latest["Class 0 Probability (%)"] / 100
+        )
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
+            st.markdown(
+                f"**💧 Water Source:** {latest['Water Source']}"
+            )
+
+        with col2:
+
+            st.markdown(
+                f"**📍 Location:** {latest['Location']}"
+            )
+
+        if latest["Predicted Class"] == 0:
+
+            st.error(
+                f"⚠️ {latest['Alert Severity']} "
+                "contamination alert"
+            )
+
+            st.warning(
+                latest["Recommended Action"]
+            )
+
+        else:
+
+            st.success(
+                "Model Prediction: POTABLE (Class 1)"
+            )
+
+            st.info(
+                "No contamination alert was triggered. "
+                "This does not guarantee water safety."
+            )
+
+        st.warning(
+            "Confirm water quality through appropriate laboratory testing."
+        )
+
+        st.divider()
+
+        st.subheader("💧 Water Quality Index")
+
+        col1, col2 = st.columns(2)
+
+        col1.metric(
+            "WQI Score",
+            latest["WQI Score"]
+        )
+
+        col2.metric(
+            "WQI Category",
+            latest["WQI Category"]
+        )
+
+        st.caption(
+            "This is a simplified project-defined WQI, "
+            "not an official drinking-water certification."
+        )
+
+        st.divider()
+
+        st.subheader("📄 PDF Prediction Report")
+
+        pdf_data = generate_pdf_report(latest)
+
+        st.download_button(
+            "📥 Download PDF Report",
+            data=pdf_data,
+            file_name="water_quality_prediction_report.pdf",
+            mime="application/pdf",
+            use_container_width=True
+        )
+
+
+# =====================================================
+# 14. DASHBOARD SCREEN
+# =====================================================
+
+elif st.session_state.page == "Dashboard":
+
+    show_banner(
+        "📊 Water Quality Analytics Dashboard",
+        "Monitor predictions, contamination alerts, "
+        "water quality trends and locations."
+    )
+
+    history = st.session_state.prediction_history
+
+    if not history:
+
+        st.info(
+            "No prediction history available. "
+            "Go to Prediction Screen and make your first prediction."
+        )
+
+    else:
+
+        history_df = pd.DataFrame(history)
+
+        total = len(history_df)
+
+        potable = (
+            history_df["Predicted Class"] == 1
+        ).sum()
+
+        not_potable = (
+            history_df["Predicted Class"] == 0
+        ).sum()
+
+        locations_count = history_df["Location"].nunique()
+
+        average_wqi = history_df["WQI Score"].mean()
+
+        alert_count = not_potable
+
+        # SUMMARY METRICS
+
+        st.subheader("📈 Prediction Summary")
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric(
+            "Total Predictions",
+            total
+        )
+
+        col2.metric(
+            "Potable Samples",
+            int(potable)
+        )
+
+        col3.metric(
+            "Not Potable Samples",
+            int(not_potable)
+        )
+
+        col4, col5, col6 = st.columns(3)
+
+        col4.metric(
+            "Locations",
+            locations_count
+        )
+
+        col5.metric(
+            "Contamination Alerts",
+            int(alert_count)
+        )
+
+        col6.metric(
+            "Average WQI",
+            f"{average_wqi:.2f}"
+        )
+
+        st.divider()
+
+        # PREDICTION DISTRIBUTION
+
+        st.subheader("📊 Prediction Distribution")
+
+        distribution = pd.DataFrame({
+            "Category": [
+                "Potable",
+                "Not Potable"
+            ],
+            "Samples": [
+                potable,
+                not_potable
+            ]
+        })
+
+        st.bar_chart(
+            distribution.set_index("Category")
+        )
+
+        st.divider()
+
+        # LOCATION FILTER
+
+        st.subheader("📍 Location-Based Monitoring")
+
+        available_locations = sorted(
+            history_df["Location"].dropna().unique().tolist()
+        )
+
+        selected_location = st.selectbox(
+            "Select Location",
+            ["All Locations"] + available_locations
+        )
+
+        if selected_location == "All Locations":
+
+            filtered_df = history_df.copy()
+
+        else:
+
+            filtered_df = history_df[
+                history_df["Location"] == selected_location
+            ].copy()
+
+        st.write(
+            f"Total predictions: {len(filtered_df)}"
+        )
+
+        st.dataframe(
+            filtered_df,
+            use_container_width=True,
+            hide_index=True
+        )
+
+        st.divider()
+
+        # LOCATION COMPARISON
+
+        st.subheader("📍 Location-Wise Comparison")
+
+        location_comparison = pd.crosstab(
+            history_df["Location"],
+            history_df["Result"]
+        )
+
+        location_comparison = location_comparison.reindex(
+            columns=[
+                "Potable",
+                "Not Potable"
+            ],
+            fill_value=0
+        )
+
+        st.bar_chart(location_comparison)
+
+        st.divider()
+
+        # CONTAMINATION ALERT HISTORY
+
+        st.subheader("🚨 Contamination Alert History")
+
+        if st.session_state.contamination_alert_history:
+
+            alert_df = pd.DataFrame(
+                st.session_state.contamination_alert_history
+            )
+
+            st.dataframe(
+                alert_df[
+                    [
+                        "Prediction Number",
+                        "Date and Time",
+                        "Water Source",
+                        "Location",
+                        "Class 0 Probability (%)",
+                        "Alert Severity",
+                        "Recommended Action"
+                    ]
+                ],
+                use_container_width=True,
+                hide_index=True
+            )
+
+        else:
+
+            st.success(
+                "No contamination alerts recorded."
+            )
+
+        st.divider()
+
+        # WQI HISTORY
+
+        st.subheader("💧 WQI History")
+
+        wqi_history = history_df[
+            [
+                "Prediction Number",
+                "Date and Time",
+                "Water Source",
+                "Location",
+                "WQI Score",
+                "WQI Category"
+            ]
+        ]
+
+        st.dataframe(
+            wqi_history,
+            use_container_width=True,
+            hide_index=True
+        )
+
+        st.subheader("WQI Score Comparison")
+
+        st.line_chart(
+            history_df.set_index("Prediction Number")[
+                ["WQI Score"]
+            ]
+        )
+
+        st.divider()
+
+        # FEATURE IMPORTANCE
+
+        st.header("🤖 AI-Based Feature Importance")
+
+        model_feature_names = [
+            "ph",
+            "Hardness",
+            "Solids",
+            "Chloramines",
+            "Sulfate",
+            "Conductivity",
+            "Organic_carbon",
+            "Trihalomethanes",
+            "Turbidity"
+        ]
+
+        display_names = {
+            "ph": "pH",
+            "Hardness": "Hardness",
+            "Solids": "Solids",
+            "Chloramines": "Chloramines",
+            "Sulfate": "Sulfate",
+            "Conductivity": "Conductivity",
+            "Organic_carbon": "Organic Carbon",
+            "Trihalomethanes": "Trihalomethanes",
+            "Turbidity": "Turbidity"
+        }
+
+        if hasattr(model, "feature_importances_"):
+
+            scores = model.feature_importances_
+
+            if len(scores) == len(model_feature_names):
+
+                importance_df = pd.DataFrame({
+
+                    "Parameter": [
+                        display_names[name]
+                        for name in model_feature_names
+                    ],
+
+                    "Importance Score": scores
+
+                })
+
+                importance_df = importance_df.sort_values(
+                    "Importance Score",
+                    ascending=False
+                ).reset_index(drop=True)
+
+                importance_df.insert(
+                    0,
+                    "Rank",
+                    range(1, len(importance_df) + 1)
+                )
+
+                top_feature = importance_df.iloc[0]
+
+                col1, col2 = st.columns(2)
+
+                col1.metric(
+                    "Top Parameter",
+                    top_feature["Parameter"]
+                )
+
+                col2.metric(
+                    "Importance Score",
+                    f"{top_feature['Importance Score']:.4f}"
+                )
+
+                st.subheader("Feature Importance Chart")
+
+                st.bar_chart(
+                    importance_df.set_index("Parameter")[
+                        ["Importance Score"]
+                    ]
+                )
+
+                st.subheader("Feature Ranking")
+
+                st.dataframe(
+                    importance_df.style.format({
+                        "Importance Score": "{:.4f}"
+                    }),
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                st.info(
+                    "Feature importance describes how the trained "
+                    "model uses each parameter. It does not prove "
+                    "that a parameter causes contamination."
+                )
+
+            else:
+
+                st.error(
+                    "Feature importance scores do not match "
+                    "the nine input parameters."
+                )
+
+        else:
+
+            st.warning(
+                "The loaded model does not provide feature importance."
+            )
+
+        st.divider()
+
+        # TREND ANALYSIS
+
+        st.header("📈 Water Quality Trend Analysis")
+
+        trend_df = history_df.copy()
+
+        trend_df["Parsed Date"] = pd.to_datetime(
+            trend_df["Date and Time"],
+            format="%d-%m-%Y %I:%M:%S %p",
+            errors="coerce"
+        )
+
+        trend_df = trend_df.dropna(
+            subset=["Parsed Date"]
+        )
+
+        if not trend_df.empty:
+
+            earliest_date = (
+                trend_df["Parsed Date"].dt.date.min()
+            )
+
+            latest_date = (
+                trend_df["Parsed Date"].dt.date.max()
+            )
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+
+                start_date = st.date_input(
+                    "Start Date",
+                    value=earliest_date,
+                    min_value=earliest_date,
+                    max_value=latest_date,
+                    key="trend_start"
+                )
+
+            with col2:
+
+                end_date = st.date_input(
+                    "End Date",
+                    value=latest_date,
+                    min_value=earliest_date,
+                    max_value=latest_date,
+                    key="trend_end"
+                )
+
+            if start_date > end_date:
+
+                st.error(
+                    "Start date cannot be later than end date."
+                )
+
+                trend_filtered = trend_df.iloc[0:0].copy()
+
+            else:
+
+                trend_filtered = trend_df[
+                    (
+                        trend_df["Parsed Date"].dt.date >= start_date
+                    )
+                    &
+                    (
+                        trend_df["Parsed Date"].dt.date <= end_date
+                    )
+                ].copy()
+
+            trend_locations = [
+                "All Locations"
+            ] + sorted(
+                trend_filtered["Location"].dropna().unique().tolist()
+            )
+
+            trend_location = st.selectbox(
+                "Trend Analysis Location",
+                trend_locations,
+                key="trend_location"
+            )
+
+            if trend_location != "All Locations":
+
+                trend_filtered = trend_filtered[
+                    trend_filtered["Location"] == trend_location
+                ].copy()
+
+            if not trend_filtered.empty:
+
+                trend_filtered["Prediction Date"] = (
+                    trend_filtered["Parsed Date"].dt.date
+                )
+
+                st.subheader(
+                    "Daily Potable and Not Potable Predictions"
+                )
+
+                daily_results = pd.crosstab(
+                    trend_filtered["Prediction Date"],
+                    trend_filtered["Result"]
+                ).reindex(
+                    columns=[
+                        "Potable",
+                        "Not Potable"
+                    ],
+                    fill_value=0
+                )
+
+                st.bar_chart(daily_results)
+
+                st.subheader(
+                    "Daily Average Contamination Probability"
+                )
+
+                daily_probability = (
+                    trend_filtered.groupby("Prediction Date")[
+                        "Class 0 Probability (%)"
+                    ].mean().to_frame(
+                        "Average Class 0 Probability (%)"
+                    )
+                )
+
+                st.line_chart(daily_probability)
+
+                st.subheader("Daily Average WQI")
+
+                daily_wqi = (
+                    trend_filtered.groupby("Prediction Date")[
+                        "WQI Score"
+                    ].mean().to_frame(
+                        "Average WQI Score"
+                    )
+                )
+
+                st.line_chart(daily_wqi)
+
+                st.subheader("Selected Period Summary")
+
+                col1, col2, col3, col4 = st.columns(4)
+
+                col1.metric(
+                    "Total Samples",
+                    len(trend_filtered)
+                )
+
+                col2.metric(
+                    "Not Potable",
+                    int(
+                        (
+                            trend_filtered["Predicted Class"] == 0
+                        ).sum()
+                    )
+                )
+
+                col3.metric(
+                    "Average Class 0 Probability",
+                    f"{trend_filtered['Class 0 Probability (%)'].mean():.2f}%"
+                )
+
+                col4.metric(
+                    "Average WQI",
+                    f"{trend_filtered['WQI Score'].mean():.2f}"
+                )
+
+            else:
+
+                st.info(
+                    "No predictions available for the selected filters."
+                )
+
+        else:
+
+            st.info(
+                "No valid prediction dates available."
+            )
+
+        st.divider()
+
+        # COMPLETE HISTORY
+
+        st.subheader("📋 Complete Prediction History")
+
+        st.dataframe(
+            history_df,
+            use_container_width=True,
+            hide_index=True
+        )
+
+        st.divider()
+
+        # PROBABILITY ANALYSIS
+
+        st.subheader("📉 Prediction Probability Analysis")
+
+        st.line_chart(
+            history_df.set_index("Prediction Number")[
+                ["Class 0 Probability (%)"]
+            ]
+        )
+
+        st.divider()
+
+        # CSV DOWNLOAD
+
+        st.subheader("📥 Download Prediction History")
+
+        csv_data = history_df.to_csv(
+            index=False
+        ).encode("utf-8")
+
+        st.download_button(
+            "Download CSV History",
+            data=csv_data,
+            file_name="water_quality_predictions.csv",
+            mime="text/csv",
+            use_container_width=True
+        )
+
+        st.divider()
+
+        # CLEAR HISTORY
+
+        if st.button(
+            "🗑️ Clear Prediction History",
+            type="secondary"
         ):
-            raise ValueError("Gemini returned an invalid question format.")
 
-        cleaned_questions.append({
-            "question": question["question"],
-            "options": {
-                "A": options["A"],
-                "B": options["B"],
-                "C": options["C"],
-                "D": options["D"]
-            },
-            "answer": answer,
-            "explanation": question.get(
-                "explanation",
-                "No explanation provided."
-            )
-        })
+            st.session_state.prediction_history = []
 
-    return cleaned_questions
+            st.session_state.latest_prediction = None
 
+            st.session_state.contamination_alert_history = []
 
-# --------------------------------------------------
-# HOME PAGE
-# --------------------------------------------------
+            st.rerun()
 
-@app.route("/")
-def home():
-
-    return render_template("index.html")
-
-
-# --------------------------------------------------
-# QUIZ HISTORY PAGE
-# --------------------------------------------------
-
-@app.route("/history")
-def history():
-
-    connection = get_db_connection()
-
-    attempts = connection.execute("""
-        SELECT *
-        FROM attempts
-        ORDER BY id DESC
-    """).fetchall()
-
-    connection.close()
-
-    return render_template(
-        "history.html",
-        attempts=attempts
+    st.caption(
+        "Dashboard data is currently stored in the active "
+        "Streamlit session. It is not permanent database storage."
     )
 
 
-# --------------------------------------------------
-# GENERATE QUIZ
-# --------------------------------------------------
+# =====================================================
+# 15. ADMIN DASHBOARD
+# =====================================================
 
-@app.route("/generate", methods=["POST"])
-def generate():
+elif st.session_state.page == "Admin Dashboard":
 
-    topic = request.form.get("topic", "").strip()
-    difficulty = request.form.get("difficulty", "Medium")
+    if current_user["role"] != "admin":
 
-    try:
-        num_questions = int(
-            request.form.get("num_questions", 5)
-        )
-    except ValueError:
-        flash("Please select a valid number of questions.")
-        return redirect(url_for("home"))
-
-    if not topic:
-        flash("Please enter a quiz topic.")
-        return redirect(url_for("home"))
-
-    if num_questions not in [5, 10, 15, 20]:
-        flash("Please select a valid number of questions.")
-        return redirect(url_for("home"))
-
-    if difficulty not in ["Easy", "Medium", "Hard"]:
-        flash("Please select a valid difficulty.")
-        return redirect(url_for("home"))
-
-    try:
-
-        questions = generate_questions(
-            topic,
-            num_questions,
-            difficulty
+        st.error(
+            "You do not have permission to access this page."
         )
 
-        connection = get_db_connection()
+    else:
 
-        cursor = connection.execute("""
-            INSERT INTO attempts (
-                topic,
-                difficulty,
-                questions,
-                answers,
-                score,
-                total_questions,
-                status
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (
-            topic,
-            difficulty,
-            json.dumps(questions),
-            json.dumps({}),
-            0,
-            num_questions,
-            "ready"
-        ))
-
-        attempt_id = cursor.lastrowid
-
-        connection.commit()
-        connection.close()
-
-        session["attempt_id"] = attempt_id
-
-        return redirect(
-            url_for("quiz", attempt_id=attempt_id)
+        show_banner(
+            "👨‍💼 Administrator Dashboard",
+            "Manage registered users and monitor system activity."
         )
 
-    except Exception as error:
+        users = get_all_users()
 
-        print("QUIZ GENERATION ERROR:", error)
+        total_users = len(users)
 
-        flash(
-            "Unable to generate the quiz. Please try again."
+        admin_count = sum(
+            1 for user in users
+            if user[3] == "admin"
         )
 
-        return redirect(url_for("home"))
+        normal_users = total_users - admin_count
 
+        st.subheader("📊 Registered User Statistics")
 
-# --------------------------------------------------
-# QUIZ PAGE
-# --------------------------------------------------
+        col1, col2, col3 = st.columns(3)
 
-@app.route("/quiz/<int:attempt_id>")
-def quiz(attempt_id):
-
-    connection = get_db_connection()
-
-    attempt = connection.execute(
-        "SELECT * FROM attempts WHERE id = ?",
-        (attempt_id,)
-    ).fetchone()
-
-    connection.close()
-
-    if attempt is None:
-        return "Quiz not found.", 404
-
-    if attempt["status"] == "submitted":
-        return redirect(
-            url_for("results", attempt_id=attempt_id)
+        col1.metric(
+            "Total Users",
+            total_users
         )
 
-    questions = json.loads(attempt["questions"])
-
-    remaining_seconds = QUIZ_DURATION
-
-    if attempt["status"] == "started":
-
-        remaining_seconds = max(
-            0,
-            int(attempt["deadline"]) - int(time.time())
+        col2.metric(
+            "Normal Users",
+            normal_users
         )
 
-        if remaining_seconds <= 0:
-            return redirect(
-                url_for("submit_quiz", attempt_id=attempt_id)
+        col3.metric(
+            "Administrators",
+            admin_count
+        )
+
+        st.divider()
+
+        st.subheader("👥 Registered User Details")
+
+        if users:
+
+            users_df = pd.DataFrame(
+                users,
+                columns=[
+                    "User ID",
+                    "Username",
+                    "Email",
+                    "Role",
+                    "Registration Date"
+                ]
             )
 
-    return render_template(
-        "quiz.html",
-        attempt=attempt,
-        questions=questions,
-        remaining_seconds=remaining_seconds
-    )
+            st.dataframe(
+                users_df,
+                use_container_width=True,
+                hide_index=True
+            )
 
+        else:
 
-# --------------------------------------------------
-# START QUIZ BUTTON
-# --------------------------------------------------
+            st.info(
+                "No registered users available."
+            )
 
-@app.route("/start/<int:attempt_id>", methods=["POST"])
-def start_quiz(attempt_id):
+        st.divider()
 
-    connection = get_db_connection()
+        st.subheader("📈 Prediction Summary")
 
-    attempt = connection.execute(
-        "SELECT * FROM attempts WHERE id = ?",
-        (attempt_id,)
-    ).fetchone()
+        history = st.session_state.prediction_history
 
-    if attempt is None:
-        connection.close()
-        return "Quiz not found.", 404
+        col1, col2 = st.columns(2)
 
-    if attempt["status"] == "ready":
-
-        current_time = int(time.time())
-
-        deadline = current_time + QUIZ_DURATION
-
-        connection.execute("""
-            UPDATE attempts
-            SET status = ?,
-                started_at = ?,
-                deadline = ?
-            WHERE id = ?
-        """, (
-            "started",
-            current_time,
-            deadline,
-            attempt_id
-        ))
-
-        connection.commit()
-
-    connection.close()
-
-    return redirect(
-        url_for("quiz", attempt_id=attempt_id)
-    )
-
-
-# --------------------------------------------------
-# SUBMIT QUIZ
-# --------------------------------------------------
-
-@app.route(
-    "/submit/<int:attempt_id>",
-    methods=["POST", "GET"]
-)
-def submit_quiz(attempt_id):
-
-    connection = get_db_connection()
-
-    attempt = connection.execute(
-        "SELECT * FROM attempts WHERE id = ?",
-        (attempt_id,)
-    ).fetchone()
-
-    if attempt is None:
-        connection.close()
-        return "Quiz not found.", 404
-
-    if attempt["status"] == "submitted":
-
-        connection.close()
-
-        return redirect(
-            url_for("results", attempt_id=attempt_id)
+        col1.metric(
+            "Predictions in This Session",
+            len(history)
         )
 
-    if attempt["status"] != "started":
-
-        connection.close()
-
-        return redirect(
-            url_for("quiz", attempt_id=attempt_id)
+        col2.metric(
+            "Contamination Alerts in This Session",
+            len(st.session_state.contamination_alert_history)
         )
 
-    questions = json.loads(attempt["questions"])
-
-    submitted_answers = {}
-
-    current_time = int(time.time())
-
-    deadline = attempt["deadline"]
-
-    # Accept answers only if submitted before the deadline.
-    if request.method == "POST" and current_time <= deadline:
-
-        for index in range(len(questions)):
-
-            answer = request.form.get(
-                f"question_{index}",
-                ""
-            ).strip().upper()
-
-            if answer in ["A", "B", "C", "D"]:
-                submitted_answers[str(index)] = answer
-
-    score = 0
-
-    for index, question in enumerate(questions):
-
-        user_answer = submitted_answers.get(
-            str(index),
-            ""
+        st.info(
+            "These prediction counts represent the current "
+            "Streamlit session, not all users' permanent records."
         )
 
-        if user_answer == question["answer"]:
-            score += 1
 
-    connection.execute("""
-        UPDATE attempts
-        SET answers = ?,
-            score = ?,
-            status = ?
-        WHERE id = ?
-    """, (
-        json.dumps(submitted_answers),
-        score,
-        "submitted",
-        attempt_id
-    ))
+# =====================================================
+# 16. FOOTER
+# =====================================================
 
-    connection.commit()
-    connection.close()
-
-    return redirect(
-        url_for("results", attempt_id=attempt_id)
-    )
-
-
-# --------------------------------------------------
-# RESULTS PAGE
-# --------------------------------------------------
-
-@app.route("/results/<int:attempt_id>")
-def results(attempt_id):
-
-    connection = get_db_connection()
-
-    attempt = connection.execute(
-        "SELECT * FROM attempts WHERE id = ?",
-        (attempt_id,)
-    ).fetchone()
-
-    connection.close()
-
-    if attempt is None:
-        return "Quiz not found.", 404
-
-    if attempt["status"] != "submitted":
-        return redirect(
-            url_for("quiz", attempt_id=attempt_id)
-        )
-
-    questions = json.loads(attempt["questions"])
-
-    answers = json.loads(
-        attempt["answers"] or "{}"
-    )
-
-    review = []
-
-    for index, question in enumerate(questions):
-
-        user_answer = answers.get(
-            str(index),
-            ""
-        )
-
-        correct_answer = question["answer"]
-
-        review.append({
-            "question": question["question"],
-            "options": question["options"],
-            "user_answer": user_answer,
-            "correct_answer": correct_answer,
-            "explanation": question["explanation"],
-            "is_correct": user_answer == correct_answer
-        })
-
-    total_questions = len(questions)
-
-    score = attempt["score"]
-
-    percentage = (
-        round((score / total_questions) * 100)
-        if total_questions > 0
-        else 0
-    )
-
-    return render_template(
-        "results.html",
-        attempt=attempt,
-        review=review,
-        score=score,
-        total_questions=total_questions,
-        percentage=percentage
-    )
-
-
-# --------------------------------------------------
-# RUN APPLICATION
-# --------------------------------------------------
-
-if __name__ == "__main__":
-
-    init_db()
-
-    app.run(
-        debug=True,
-        host="127.0.0.1",
-        port=5000
-    )
+st.markdown("""
+<div class="water-footer">
+    💧 <b>Smart Water Quality Prediction and
+    Contamination Alert System</b>
+    <br><br>
+    Machine Learning Based Water Monitoring Platform
+    <br>
+    Intelligent Analysis | Contamination Detection | Water Quality Monitoring
+</div>
+""", unsafe_allow_html=True)
